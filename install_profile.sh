@@ -100,7 +100,11 @@ print("%s profile '%s' (%d keys, rule active, device ignore=false, selected)."
 PYEOF
 
 # --- Best-effort live reload ---
-CLI="/Library/Application Support/org.pqrs/Karabiner-Elements/bin/karabiner_cli"
+CLI=""
+for c in "/Applications/Karabiner-Elements.app/Contents/Helpers/karabiner_cli" \
+         "/Library/Application Support/org.pqrs/Karabiner-Elements/bin/karabiner_cli"; do
+  [[ -x "$c" ]] && { CLI="$c"; break; }
+done
 if [[ -x "$CLI" ]]; then
   "$CLI" --select-profile "$PROFILE_NAME" >/dev/null 2>&1 || true
   echo "Asked Karabiner-Elements to select '$PROFILE_NAME'."
