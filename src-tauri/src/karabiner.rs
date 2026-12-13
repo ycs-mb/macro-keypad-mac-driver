@@ -7,6 +7,17 @@ pub const VENDOR_ID: u64 = 12538;   // 0x30FA
 pub const PRODUCT_ID: u64 = 9040;   // 0x2350
 const PROFILE_NAME: &str = "INSTANT 19-Key Macro Pad";
 
+// ponytail: Karabiner-Elements v17+ ships the CLI inside the app bundle; legacy path kept for older installs.
+// Add an mdfind lookup if users install Karabiner outside /Applications.
+const CLI_PATHS: &[&str] = &[
+    "/Applications/Karabiner-Elements.app/Contents/Helpers/karabiner_cli",
+    "/Library/Application Support/org.pqrs/Karabiner-Elements/bin/karabiner_cli",
+];
+
+fn find_cli() -> Option<&'static str> {
+    CLI_PATHS.iter().copied().find(|p| std::path::Path::new(p).exists())
+}
+
 pub fn karabiner_config_path() -> PathBuf {
     dirs::home_dir()
         .expect("cannot resolve home dir")
@@ -83,10 +94,9 @@ pub fn write_config(config: &Value, path: &PathBuf) -> AppResult<()> {
 }
 
 pub fn reload_karabiner() -> AppResult<()> {
-    let cli = "/Library/Application Support/org.pqrs/Karabiner-Elements/bin/karabiner_cli";
-    if !std::path::Path::new(cli).exists() {
-        return Err(AppError(format!("karabiner_cli not found at: {}", cli)));
-    }
+    let cli = find_cli().ok_or_else(|| {
+        AppError(format!("karabiner_cli not found. Tried: {}", CLI_PATHS.join(", ")))
+    })?;
     let out = std::process::Command::new(cli)
         .arg("--select-profile")
         .arg(PROFILE_NAME)
@@ -105,8 +115,7 @@ pub struct KarabinerStatus {
 }
 
 pub fn get_karabiner_status() -> KarabinerStatus {
-    let cli = "/Library/Application Support/org.pqrs/Karabiner-Elements/bin/karabiner_cli";
-    let installed = std::path::Path::new(cli).exists();
+    let installed = find_cli().is_some();
     let config_path = karabiner_config_path();
     let config_readable = config_path.exists();
     let profile_active = config_readable
@@ -133,6 +142,15 @@ mod tests {
     use super::*;
     use std::io::Write;
     use tempfile::NamedTempFile;
+
+    #[test]
+    fn cli_paths_prefer_v17_bundle_location() {
+        assert_eq!(
+            CLI_PATHS[0],
+            "/Applications/Karabiner-Elements.app/Contents/Helpers/karabiner_cli"
+        );
+        assert!(CLI_PATHS.iter().any(|p| p.contains("org.pqrs/Karabiner-Elements/bin")));
+    }
 
     fn minimal_config() -> Value {
         serde_json::json!({
